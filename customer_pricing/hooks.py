@@ -5,6 +5,16 @@ app_description = "Customer Pricing"
 app_email = "umer@aitsind.com"
 app_license = "mit"
 
+
+
+fixtures = [
+    {
+        "dt": "Custom Field",
+        "filters": [
+            ["module", "in", ["Customer Pricing"]]
+        ]
+    }
+]
 # Apps
 # ------------------
 
@@ -242,3 +252,12 @@ app_license = "mit"
 # 	"Logging DocType Name": 30  # days to retain logs
 # }
 
+doc_events = {
+    "Sales Order": {
+        "before_save": "customer_pricing.api.apply_customer_pricing"
+    }
+}
+doctype_js = {
+    "Sales Order": "public/js/sales_order.js",
+    "Gross Weight": "public/js/customer_gross_weight_pricing.js"
+}
