@@ -34,19 +34,27 @@ frappe.ui.form.on("Sales Order Item", {
 
     qty: function(frm) {
         frm.trigger("calculate_taxes_and_totals");
+    },
+
+    custom_ignore_pricing: function(frm, cdt, cdn) {
+
+        let row = locals[cdt][cdn];
+
+        // If unchecked → recalc
+        if (!row.custom_ignore_pricing) {
+            update_rates(frm);
+        }
     }
 });
 
 
 function update_rates(frm) {
 
-    // 🛑 If no customer → reset
     if (!frm.doc.customer) {
-        reset_all_rates(frm);
         return;
     }
 
-    // 🛑 Manual mode (both ignored)
+    // Header manual mode
     if (frm.doc.custom_ignore_gross_weight_pricing &&
         frm.doc.custom_ignore_customer_pricing) {
         return;
@@ -55,15 +63,10 @@ function update_rates(frm) {
     let gross_weight = parseFloat(frm.doc.custom_gross_weight) || 0;
     let total_cbm = frm.doc.custom_totals_in_cbm || 0;
 
-    // 🔴 Always reset rates before recalculation
-    frm.doc.items.forEach(function(row) {
-        frappe.model.set_value(row.doctype, row.name, "rate", 0);
-    });
-
     let gross_promise = Promise.resolve({message: {}});
     let pricing_promise = Promise.resolve({message: []});
 
-    // 🔵 Call Gross only if NOT ignored
+    // Gross API
     if (!frm.doc.custom_ignore_gross_weight_pricing && gross_weight) {
         gross_promise = frappe.call({
             method: "customer_pricing.api.get_gross_weight_rates",
@@ -74,9 +77,10 @@ function update_rates(frm) {
         });
     }
 
-    // 🟢 Call Price List only if NOT ignored
+    // Customer Pricing API
     if (!frm.doc.custom_ignore_customer_pricing &&
         frm.doc.custom_countrypl) {
+
         pricing_promise = frappe.call({
             method: "customer_pricing.api.get_pricing_data",
             args: {
@@ -94,21 +98,30 @@ function update_rates(frm) {
 
         frm.doc.items.forEach(function(row) {
 
-            let rate = 0;
+            // 🔴 ITEM LEVEL MANUAL MODE
+            if (row.custom_ignore_pricing) {
+                return;
+            }
 
-            // 🔵 Apply Gross ONLY if not ignored
+            let found = false;
+            let rate = row.rate;
+
+            // Gross Weight
             if (!frm.doc.custom_ignore_gross_weight_pricing &&
                 gross_rates[row.item_code]) {
 
                 rate = gross_rates[row.item_code];
+                found = true;
             }
 
-            // 🟢 Apply Price List ONLY if not ignored
+            // Customer Pricing
             else if (!frm.doc.custom_ignore_customer_pricing) {
 
                 pricing.forEach(function(price_row) {
 
                     if (price_row.item === row.item_code) {
+
+                        found = true;
 
                         if (price_row.calculation_type === "Fixed") {
                             rate = price_row.fixed_rate || 0;
@@ -126,29 +139,17 @@ function update_rates(frm) {
                 });
             }
 
-            frappe.model.set_value(
-                row.doctype,
-                row.name,
-                "rate",
-                rate
-            );
+            if (found) {
+
+                frappe.model.set_value(
+                    row.doctype,
+                    row.name,
+                    "rate",
+                    rate
+                );
+            }
         });
 
         frm.trigger("calculate_taxes_and_totals");
     });
-}
-
-
-function reset_all_rates(frm) {
-
-    frm.doc.items.forEach(function(row) {
-        frappe.model.set_value(
-            row.doctype,
-            row.name,
-            "rate",
-            0
-        );
-    });
-
-    frm.trigger("calculate_taxes_and_totals");
 }

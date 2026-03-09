@@ -7,12 +7,11 @@ import frappe
 
 def apply_customer_pricing(doc, method):
 
-    # Stop if no customer
     if not doc.customer:
         return
 
-    # 🛑 Manual mode (both ignored)
-    if doc.custom_ignore_gross_weight and doc.custom_ignore_customer_pricing:
+    # Manual mode (header level)
+    if doc.custom_ignore_gross_weight_pricing and doc.custom_ignore_customer_pricing:
         return
 
     selected_country = doc.custom_countrypl
@@ -20,11 +19,11 @@ def apply_customer_pricing(doc, method):
     gross_weight = doc.custom_gross_weight or 0
 
     # --------------------------------------------------------
-    # 🔵 GET GROSS WEIGHT RATES (only if NOT ignored)
+    # GET GROSS WEIGHT RATES
     # --------------------------------------------------------
     gross_rates = {}
 
-    if not doc.custom_ignore_gross_weight and gross_weight:
+    if not doc.custom_ignore_gross_weight_pricing and gross_weight:
 
         gross_docs = frappe.get_all(
             "Gross Weight",
@@ -34,17 +33,16 @@ def apply_customer_pricing(doc, method):
         )
 
         if gross_docs:
-            gross_doc = frappe.get_doc(
-                "Gross Weight",
-                gross_docs[0].name
-            )
+
+            gross_doc = frappe.get_doc("Gross Weight", gross_docs[0].name)
 
             for row in gross_doc.table_dcbl:
+
                 if float(row.gross_weight or 0) == float(gross_weight):
                     gross_rates[row.item] = row.final_rate or 0
 
     # --------------------------------------------------------
-    # 🟢 GET CUSTOMER PRICE LIST DATA (only if NOT ignored)
+    # GET CUSTOMER PRICE LIST
     # --------------------------------------------------------
     pricing_data = []
 
@@ -57,31 +55,41 @@ def apply_customer_pricing(doc, method):
         )
 
         for master in masters:
+
             master_doc = frappe.get_doc(
                 "Customer Pricing List",
                 master.name
             )
 
             for row in master_doc.price_details:
+
                 if row.country == selected_country:
                     pricing_data.append(row)
 
     # --------------------------------------------------------
-    # 🔁 APPLY PRICING PER ITEM
+    # APPLY PRICING
     # --------------------------------------------------------
     for item_row in doc.items:
 
         if not item_row.item_code:
             continue
 
-        rate = 0
+        # 🔴 ITEM LEVEL MANUAL MODE
+        if item_row.custom_ignore_pricing:
+            continue
 
-        # 1️⃣ APPLY GROSS (if available)
+        found = False
+        rate = item_row.rate   # keep manual rate
+
+        # 1️⃣ Gross Weight
         if item_row.item_code in gross_rates:
-            rate = gross_rates[item_row.item_code]
 
-        # 2️⃣ APPLY CUSTOMER PRICE LIST
-        elif pricing_data:
+            rate = gross_rates[item_row.item_code]
+            found = True
+
+        # 2️⃣ Customer Price List
+        else:
+
             for price_row in pricing_data:
 
                 if price_row.item == item_row.item_code:
@@ -98,9 +106,13 @@ def apply_customer_pricing(doc, method):
                                 (price_row.usd_per_cbm or 0)
                                 * total_cbm
                             )
+
+                    found = True
                     break
 
-        item_row.rate = rate
+        # Only overwrite if rule found
+        if found:
+            item_row.rate = rate
 
     doc.calculate_taxes_and_totals()
 
