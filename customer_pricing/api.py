@@ -28,18 +28,19 @@ def apply_customer_pricing(doc, method):
         gross_docs = frappe.get_all(
             "Gross Weight",
             filters={"customer": doc.customer},
-            fields=["name"],
-            limit=1
+            fields=["name"]
         )
 
         if gross_docs:
 
-            gross_doc = frappe.get_doc("Gross Weight", gross_docs[0].name)
+            for g in gross_docs:   # ✅ loop all entries
 
-            for row in gross_doc.table_dcbl:
+                gross_doc = frappe.get_doc("Gross Weight", g.name)
 
-                if float(row.gross_weight or 0) == float(gross_weight):
-                    gross_rates[row.item] = row.final_rate or 0
+                for row in gross_doc.table_dcbl:
+
+                    if float(row.gross_weight or 0) == float(gross_weight):
+                        gross_rates[row.item] = row.final_rate or 0
 
     # --------------------------------------------------------
     # GET CUSTOMER PRICE LIST

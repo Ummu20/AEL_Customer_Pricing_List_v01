@@ -45,9 +45,8 @@
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
- "is_submittable": 1,
  "links": [],
- "modified": "2026-02-24 16:34:53.926478",
+ "modified": "2026-03-23 17:01:17.002243",
  "modified_by": "Administrator",
  "module": "Customer Pricing",
  "name": "Gross Weight",
@@ -63,7 +62,6 @@
    "report": 1,
    "role": "System Manager",
    "share": 1,
-   "submit": 1,
    "write": 1
   }
  ],
